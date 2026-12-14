@@ -1,6 +1,7 @@
 package booking
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strconv"
@@ -44,7 +45,7 @@ func newMemoryStore() *memoryStore {
 	}
 }
 
-func (s *memoryStore) create(candidate booking) (booking, error) {
+func (s *memoryStore) create(_ context.Context, candidate booking) (booking, error) {
 	roomExists := slices.ContainsFunc(s.rooms, func(r room) bool {
 		return r.id == candidate.roomID
 	})
@@ -70,10 +71,12 @@ func (s *memoryStore) create(candidate booking) (booking, error) {
 	return candidate, nil
 }
 
-func (s *memoryStore) get(id string) (booking, bool) {
+func (s *memoryStore) get(_ context.Context, id string) (booking, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	found, ok := s.bookings[id]
-	return found, ok
+	return found, ok, nil
 }
+
+func (s *memoryStore) list(context.Context) ([]room, error) { return s.rooms, nil }

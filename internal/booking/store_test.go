@@ -27,7 +27,7 @@ func TestConcurrentBookingsForSameRoom(t *testing.T) {
 		go func() {
 			defer workers.Done()
 			<-begin
-			_, err := store.create(candidate)
+			_, err := store.create(t.Context(), candidate)
 			results <- err
 		}()
 	}
@@ -53,7 +53,7 @@ func TestConcurrentBookingsForSameRoom(t *testing.T) {
 	adjacent := candidate
 	adjacent.startsAt = candidate.endsAt
 	adjacent.endsAt = adjacent.startsAt.Add(time.Hour)
-	if _, err := store.create(adjacent); err != nil {
+	if _, err := store.create(t.Context(), adjacent); err != nil {
 		t.Fatalf("could not book an adjacent interval: %v", err)
 	}
 }

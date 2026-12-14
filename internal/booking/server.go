@@ -13,22 +13,30 @@ import (
 
 type Server struct {
 	bookingv1.UnimplementedBookingServiceServer
-	store *memoryStore
+	store interface {
+		list(context.Context) ([]room, error)
+		create(context.Context, booking) (booking, error)
+		get(context.Context, string) (booking, bool, error)
+	}
 }
 
 func NewServer() *Server {
 	return &Server{store: newMemoryStore()}
 }
 
-func (s *Server) ListRooms(_ context.Context, _ *bookingv1.ListRoomsRequest) (*bookingv1.ListRoomsResponse, error) {
+func (s *Server) ListRooms(ctx context.Context, _ *bookingv1.ListRoomsRequest) (*bookingv1.ListRoomsResponse, error) {
 	response := &bookingv1.ListRoomsResponse{}
-	for _, r := range s.store.rooms {
+	rooms, err := s.store.list(ctx)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+	for _, r := range rooms {
 		response.Rooms = append(response.Rooms, &bookingv1.Room{Id: r.id, Name: r.name})
 	}
 	return response, nil
 }
 
-func (s *Server) CreateBooking(_ context.Context, req *bookingv1.CreateBookingRequest) (*bookingv1.CreateBookingResponse, error) {
+func (s *Server) CreateBooking(ctx context.Context, req *bookingv1.CreateBookingRequest) (*bookingv1.CreateBookingResponse, error) {
 	roomID := strings.TrimSpace(req.GetRoomId())
 	organizer := strings.TrimSpace(req.GetOrganizer())
 	if roomID == "" || organizer == "" {
@@ -46,7 +54,7 @@ func (s *Server) CreateBooking(_ context.Context, req *bookingv1.CreateBookingRe
 		return nil, status.Error(codes.InvalidArgument, "ends_at must be later than starts_at")
 	}
 
-	created, err := s.store.create(booking{
+	created, err := s.store.create(ctx, booking{
 		roomID:    roomID,
 		organizer: organizer,
 		startsAt:  startsAt,
@@ -58,19 +66,22 @@ func (s *Server) CreateBooking(_ context.Context, req *bookingv1.CreateBookingRe
 	case errors.Is(err, errRoomBooked):
 		return nil, status.Error(codes.AlreadyExists, err.Error())
 	case err != nil:
-		return nil, status.Error(codes.Internal, "could not create booking")
+		return nil, storageError(ctx, err)
 	}
 
 	return &bookingv1.CreateBookingResponse{Booking: toProto(created)}, nil
 }
 
-func (s *Server) GetBooking(_ context.Context, req *bookingv1.GetBookingRequest) (*bookingv1.GetBookingResponse, error) {
+func (s *Server) GetBooking(ctx context.Context, req *bookingv1.GetBookingRequest) (*bookingv1.GetBookingResponse, error) {
 	id := strings.TrimSpace(req.GetBookingId())
 	if id == "" {
 		return nil, status.Error(codes.InvalidArgument, "booking_id is required")
 	}
 
-	found, ok := s.store.get(id)
+	found, ok, err := s.store.get(ctx, id)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
 	if !ok {
 		return nil, status.Error(codes.NotFound, "booking not found")
 	}
@@ -85,4 +96,14 @@ func toProto(b booking) *bookingv1.Booking {
 		StartsAt:  timestamppb.New(b.startsAt),
 		EndsAt:    timestamppb.New(b.endsAt),
 	}
+}
+
+func storageError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return status.FromContextError(ctx.Err()).Err()
+	}
+	if status.Code(err) == codes.InvalidArgument {
+		return err
+	}
+	return status.Error(codes.Internal, "storage operation failed")
 }
