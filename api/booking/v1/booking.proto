@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package booking.v1;
+
+option go_package = "example.com/room-booking/api/booking/v1;bookingv1";
+
+import "google/protobuf/timestamp.proto";
+
+service BookingService {
+  rpc ListRooms(ListRoomsRequest) returns (ListRoomsResponse);
+  rpc CreateBooking(CreateBookingRequest) returns (CreateBookingResponse);
+  rpc GetBooking(GetBookingRequest) returns (GetBookingResponse);
+}
+
+message Room {
+  string id = 1;
+  string name = 2;
+}
+
+message Booking {
+  string id = 1;
+  string room_id = 2;
+  string organizer = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+}
+
+message ListRoomsRequest {}
+
+message ListRoomsResponse {
+  repeated Room rooms = 1;
+}
+
+// The booking interval includes starts_at and excludes ends_at.
+message CreateBookingRequest {
+  string room_id = 1;
+  string organizer = 2;
+  google.protobuf.Timestamp starts_at = 3;
+  google.protobuf.Timestamp ends_at = 4;
+}
+
+message CreateBookingResponse {
+  Booking booking = 1;
+}
+
+message GetBookingRequest {
+  string booking_id = 1;
+}
+
+message GetBookingResponse {
+  Booking booking = 1;
+}
